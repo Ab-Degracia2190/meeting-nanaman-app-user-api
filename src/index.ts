@@ -3,6 +3,11 @@ import express from 'express';
 import routes from './functions';
 import { connectDB } from '@organizasyon/meeting-nanaman-app-backend';
 import cors from 'cors';
+import serverless from 'serverless-http';
+
+if (process.env.NODE_ENV === 'lambda') {
+  console.log('Running in Lambda mode');
+}
 
 const app = express();
 const port = Number(process.env.APP_PORT);
@@ -60,7 +65,7 @@ app.get('/.well-known/apple-app-site-association', (req, res) => {
   res.setHeader('Content-Type', 'application/json');
   res.json({
     webcredentials: {
-      apps: ['VWCSFCXQ5Q.com.aldrindegracia.meetingnanaman']
+      apps: ['H74F7Z6423.com.aldrindegracia.meetingnanaman']
     }
   });
 });
@@ -69,11 +74,28 @@ app.get('/.well-known/apple-app-site-association', (req, res) => {
 app.use('/', routes);
 app.use('/api', routes);
 
+let isConnected = false;
+
+async function connectToDatabase(): Promise<void> {
+  if (isConnected) {
+    console.log('Database already connected');
+    return;
+  }
+
+  try {
+    console.log('Connecting to database...');
+    await connectDB();
+    isConnected = true;
+    console.log('Database connected successfully');
+  } catch (err) {
+    console.error('Failed to connect to database:', err);
+    throw err;
+  }
+}
+
 async function startServer(): Promise<void> {
   try {
-    console.log('Connecting to database...')
-    await connectDB()
-    console.log('Database connected successfully')
+    await connectToDatabase();
     app.listen(port, '0.0.0.0', () => {
       console.log(`Server is running on port ${port} (all interfaces)`)
     })
@@ -83,6 +105,20 @@ async function startServer(): Promise<void> {
   }
 }
 
-startServer()
+if (process.env.NODE_ENV !== 'lambda') {
+  startServer();
+}
 
-export default app;
+const serverlessHandler = serverless(app);
+
+export const handler = async (event: any, context: any) => {
+  console.log('Lambda invoked:', JSON.stringify({ method: event.httpMethod, path: event.path }));
+
+  try {
+    await connectToDatabase();
+    return await serverlessHandler(event, context);
+  } catch (error) {
+    console.error('Lambda handler error:', error);
+    throw error;
+  }
+};

@@ -29,3 +29,6 @@ dist-ssr
 
 # package-lock
 package-lock.json
+
+# zip file
+user-api-lambda-deployment.zip
